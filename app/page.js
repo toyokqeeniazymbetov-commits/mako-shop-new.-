@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {OCC} from '@/lib/occasions';
+import {METHODS,hasChoice,checkContact} from '@/lib/contact';
 const R=n=>Number(n).toLocaleString('ru-RU')+' ₽';
 const stTxt=s=>s<=0?'Нет в наличии':s<=3?`Осталось ${s} шт.`:`В наличии: ${s} шт.`;
 function Img({p,i=0}){const u=p.images?.[i];return u?<img className="ph" src={u} alt={p.name}/>:<div className="ph ph0"><span>MAKO</span><small>{p.name}</small></div>}
 function Gal({p}){const[i,setI]=useState(0);const im=p.images||[];return <div><Img p={p} i={i}/>{im.length>1&&<div style={{display:'flex',gap:6,padding:8}}>{im.map((u,k)=><img key={u} src={u} alt="" onClick={()=>setI(k)} style={{width:64,height:64,objectFit:'cover',borderRadius:10,cursor:'pointer',outline:k===i?'2px solid #c8902a':'none'}}/>)}</div>}</div>}
 export default function Home(){
- const[d,setD]=useState({products:[],logo:null}),[cart,setCart]=useState({}),[open,setOpen]=useState(null),[bag,setBag]=useState(false),[f,setF]=useState({name:'',phone:''}),[msg,setMsg]=useState(''),[done,setDone]=useState(null),[busy,setBusy]=useState(false),[step,setStep]=useState(0),[cards,setCards]=useState({});
+ const[d,setD]=useState({products:[],logo:null}),[cart,setCart]=useState({}),[open,setOpen]=useState(null),[bag,setBag]=useState(false),[f,setF]=useState({name:'',method:'',ctype:'phone',contact:''}),[msg,setMsg]=useState(''),[done,setDone]=useState(null),[busy,setBusy]=useState(false),[step,setStep]=useState(0),[cards,setCards]=useState({});
  const load=()=>fetch('/api/catalog').then(r=>r.json()).then(x=>{setD(x);return x}).catch(()=>{});
  useEffect(()=>{load();try{setCart(JSON.parse(localStorage.getItem('mako_cart')||'{}'))}catch{}},[]);
  useEffect(()=>{localStorage.setItem('mako_cart',JSON.stringify(cart))},[cart]);
@@ -34,9 +35,12 @@ export default function Home(){
    {items.map(({p,q})=><div className="ci" key={p.id}><Img p={p}/><div className="m"><b>{p.name}</b><br/>{R(p.price)} × {q} = {R(p.price*q)}</div><div className="q"><button onClick={()=>chg(p,-1)}>−</button>{q}<button onClick={()=>chg(p,1)} disabled={q>=p.stock}>+</button><button onClick={()=>chg(p,-99)}>✕</button></div></div>)}
    <h3 style={{margin:'16px 0',fontSize:28}}>Итого: {R(total)}</h3>
    {step===0?<button className="btn" style={{width:'100%'}} onClick={()=>setStep(1)}>Оформить заказ</button>:<>
-    <label>Имя<input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label><label>Телефон<input type="tel" value={f.phone} onChange={e=>setF({...f,phone:e.target.value})} placeholder="+7"/></label>
+    <label>Имя<input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label><div><b>Как с вами связаться?</b><div className="chips">{Object.entries(METHODS).map(([k,v])=><button type="button" key={k} className={f.method===k?'on':''} onClick={()=>setF({...f,method:k,ctype:'phone',contact:''})}>{v}</button>)}</div>
+    {hasChoice(f.method)&&<div className="chips">{[['phone','Номер телефона'],['username','Username (@)']].map(([k,v])=><button type="button" key={k} className={f.ctype===k?'on':''} onClick={()=>setF({...f,ctype:k,contact:''})}>{v}</button>)}</div>}
+    {f.method&&<label>{hasChoice(f.method)&&f.ctype==='username'?'Ваш username в '+METHODS[f.method]:'Номер телефона'}<input type={hasChoice(f.method)&&f.ctype==='username'?'text':'tel'} autoCapitalize="none" value={f.contact} onChange={e=>setF({...f,contact:e.target.value})} placeholder={hasChoice(f.method)&&f.ctype==='username'?'@username':'+7 900 000-00-00'}/></label>}
+    {f.contact&&!checkContact(f.method,f.ctype,f.contact)&&<div className="st l" style={{marginBottom:8}}>{hasChoice(f.method)&&f.ctype==='username'?'Username: 3–32 символа, латиница, цифры и _':'Введите номер телефона полностью'}</div>}</div>
     {units.length>0&&<div><h3 className="ck-h">Открытки к вашим наборам</h3><p className="st" style={{margin:'0 0 6px'}}>К каждому набору — своя открытка. Заполнять необязательно.</p>{units.map((u,n)=>{const key=u.p.id+'-'+u.k,c=cards[key]||{},set=v=>setCards({...cards,[key]:{...c,...v}});return <div className="ck" key={key}><b>Открытка №{n+1}</b><span className="st"> · {u.p.name}</span><label>Для какого повода открытка?<select value={c.occasion||''} onChange={e=>set({occasion:e.target.value})}><option value="">Выберите повод</option>{OCC.map(o=><option key={o}>{o}</option>)}</select></label>{c.occasion==='Свой вариант'&&<label>Ваш повод<input maxLength={100} value={c.custom||''} onChange={e=>set({custom:e.target.value})}/></label>}<label>Напишите пожелание для открытки<textarea rows={3} maxLength={500} value={c.wish||''} onChange={e=>set({wish:e.target.value})}/></label></div>})}</div>}
     <div className="warn">Проверьте заказ: {items.map(i=>`${i.p.name} — ${i.q} шт. × ${R(i.p.price)}`).join('; ')}. Итого {R(total)}.</div>
-    <button className="btn" style={{width:'100%'}} disabled={busy||!f.name.trim()||f.phone.replace(/\D/g,'').length<10} onClick={order}>{busy?'Отправка…':'Подтвердить заказ'}</button></>}</>}</aside></>}
+    <button className="btn" style={{width:'100%'}} disabled={busy||!f.name.trim()||!checkContact(f.method,f.ctype,f.contact)} onClick={order}>{busy?'Отправка…':'Подтвердить заказ'}</button></>}</>}</aside></>}
  {done&&<div className="ov" style={{zIndex:60}}><div className="md" style={{display:'block',padding:30,textAlign:'center'}}><h2>Заказ оформлен!</h2><p>Спасибо за ваш заказ в MAKO! Мы вам перезвоним в ближайшее время для подтверждения заказа.</p><p className="st">Номер заказа: №{done.id}</p><button className="btn" onClick={()=>{setDone(null);window.scrollTo(0,0)}}>Вернуться на главную</button></div></div>}
  </>}
