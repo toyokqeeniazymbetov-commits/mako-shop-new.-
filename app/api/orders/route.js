@@ -2,6 +2,7 @@ import {q,tx} from '@/lib/db';
 import {isAdmin,deny} from '@/lib/auth';
 import {OCC} from '@/lib/occasions';
 import {checkContact} from '@/lib/contact';
+import {sendOnce} from '@/lib/telegram';
 export const dynamic='force-dynamic';
 export async function GET(){if(!isAdmin())return deny();return Response.json(await q('select * from orders order by id desc'))}
 export async function POST(req){
@@ -19,5 +20,6 @@ export async function POST(req){
   for(const it of items)for(let k=1;k<=it.qty;k++){const c=cin.find(x=>+x.pid===it.id&&+x.k===k)||{};const oc=OCC.includes(c.occasion)?c.occasion:'';cards.push({number:++n,product_id:it.id,product_name:it.name,occasion:oc,custom:oc==='Свой вариант'?String(c.custom||'').trim().slice(0,100):'',wish:String(c.wish||'').trim().slice(0,500)})}
   const hist=JSON.stringify([{status:'new',at:new Date().toISOString()}]);
   return (await c.query('insert into orders(name,phone,total,items,history,cards,contact_method,contact_type,contact) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id,total',[name,phone,total,JSON.stringify(items),hist,JSON.stringify(cards),method,cc.type,cc.contact])).rows[0]});
-  return Response.json(o)}
+  await sendOnce(o.id);
+return Response.json(o)}
  catch(e){if(e.user)return Response.json({error:e.user},{status:409});console.error(e);return Response.json({error:'Не удалось сохранить заказ'},{status:500})}}
